@@ -1,5 +1,9 @@
+import re
 import streamlit as st
 from datetime import datetime
+
+# Formato de expediente: 4 dígitos / año (4 dígitos), con zona opcional A-E. Ej: 0123/2026 o 0123/2026-A
+PATRON_EXPEDIENTE = re.compile(r'^\d{4}/\d{4}(-[A-E])?$')
 from database import cargar_catalogos, cargar_datos_queja, cargar_autoridades
 from sqlalchemy import text
 
@@ -35,10 +39,20 @@ def render(engine, catalogos, modo_edicion, expediente_editar=""):
             expediente = st.text_input(
                 "Número de Expediente *",
                 value=expediente_default,
-                placeholder="Ej: 0123/2024-A",
-                help="Formato: Número/Año-Sub",
-                disabled=expediente_disabled
+                placeholder="Ej: 0123/2026 o 0123/2026-A",
+                help="Formato: 4 dígitos / año, con zona opcional (A-E). Ej: 0123/2026 o 0123/2026-A",
+                disabled=expediente_disabled,
+                max_chars=11
             )
+            expediente = expediente.strip().upper()
+            # Validar formato solo cuando el usuario lo captura (no al editar expedientes existentes)
+            expediente_formato_invalido = (
+                not expediente_disabled
+                and bool(expediente)
+                and not PATRON_EXPEDIENTE.match(expediente)
+            )
+            if expediente_formato_invalido:
+                st.error("Formato inválido. Use ####/#### con zona opcional A-E. Ej: 0123/2026 o 0123/2026-A")
 
             fecha_inicio_default = None
             if datos_existente:
@@ -488,6 +502,8 @@ def render(engine, catalogos, modo_edicion, expediente_editar=""):
     }
     
     faltantes = [campo for campo, valor in campos_obligatorios.items() if not valor]
+    if expediente_formato_invalido:
+        faltantes.append("Expediente con formato válido (####/#### o ####/####-A)")
     if not st.session_state.autoridades_lista:
         faltantes.append("Autoridad Señalada (Tab 2)")
     if not st.session_state.personas_lista:

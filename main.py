@@ -1,7 +1,7 @@
 # main.py
 import uuid
 import streamlit as st
-from components import suny
+from components import suny, novedades
 from database import cargar_catalogos, get_connection_mysql, log_event
 from components.sidebar import render_sidebar
 from functions import home, buscar, reports, status, nueva_NR, editar, nueva_R, dashboard
@@ -45,7 +45,10 @@ def main():
     init_session_state()
     if not st.session_state.autenticado:
         home.render()
-    
+
+    # Aviso de actualización (una vez por sesión, justo después de iniciar sesión)
+    novedades.mostrar_una_vez()
+
     # Conexión a BD
     conn = get_connection_mysql()
     if not conn:

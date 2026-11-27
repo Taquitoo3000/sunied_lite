@@ -5,6 +5,7 @@ from datetime import datetime
 # Formato de expediente: 4 dígitos / año (4 dígitos), con zona opcional A-E. Ej: 0123/2026 o 0123/2026-A
 PATRON_EXPEDIENTE = re.compile(r'^\d{4}/\d{4}(-[A-E])?$')
 from database import cargar_catalogos, cargar_datos_queja, cargar_autoridades
+from components import sugeridor
 from sqlalchemy import text
 
 def render(engine, catalogos, modo_edicion, expediente_editar=""):
@@ -132,7 +133,9 @@ def render(engine, catalogos, modo_edicion, expediente_editar=""):
                 placeholder="Inicia queja por...",
                 height=120
             )
-            
+            sugerencias_hecho = sugeridor.sugerir(resumen)
+            sugeridor.mostrar(sugerencias_hecho)
+
             grupo_vulnerable_default = []
             if datos_existente:
                 gv = datos_existente['datos_basicos'][7]
@@ -199,11 +202,14 @@ def render(engine, catalogos, modo_edicion, expediente_editar=""):
         
             col1, col2 = st.columns(2)
             with col1:
+                opciones_hecho, hechos_sugeridos = sugeridor.ordenar_opciones(catalogos['hechos'], sugerencias_hecho)
                 hecho = st.selectbox(
                     "Hecho Denunciado *",
-                    options=catalogos['hechos'],
+                    options=opciones_hecho,
                     index=None,
-                    placeholder="Seleccione tipo de hecho"
+                    placeholder="Seleccione tipo de hecho",
+                    format_func=lambda h: f"⭐ {h}" if h in hechos_sugeridos else h,
+                    help="⭐ = sugerido a partir del Resumen de los Hechos" if hechos_sugeridos else None
                 )
                 autoridad = st.text_input(
                     "Autoridad Señalada *",

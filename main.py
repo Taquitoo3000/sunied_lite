@@ -2,6 +2,7 @@
 import uuid
 import streamlit as st
 from components import suny, novedades
+from components.usuarios import es_sg
 from database import cargar_catalogos, get_connection_mysql, log_event
 from components.sidebar import render_sidebar
 from functions import home, buscar, reports, status, nueva_NR, editar, nueva_R, dashboard
@@ -9,7 +10,7 @@ from datetime import datetime
 
 # Configuración de página
 st.set_page_config(
-    page_title="SUNIED",
+    page_title="SUNIED Lite",
     page_icon="img/loguito.png",
     layout="wide",
     menu_items={}
@@ -30,21 +31,17 @@ def init_session_state():
         st.session_state.autenticado = False
     if 'last_page' not in st.session_state:
         st.session_state.last_page = None
-    if 'ir_a' not in st.session_state:
-        st.session_state.ir_a = ""
     if 'expediente_editar' not in st.session_state:
         st.session_state.expediente_editar = ""
     if 'buscar_clicked' not in st.session_state:
         st.session_state.buscar_clicked = False
-    if 'sidebar_rendered' not in st.session_state:
-        st.session_state.sidebar_rendered = False
 
 # Función principal
 def main():
     load_css()
     init_session_state()
     if not st.session_state.autenticado:
-        home.render()
+        home.render_login()   # detiene la app hasta que se ingresa
 
     # Aviso de actualización (una vez por sesión, justo después de iniciar sesión)
     novedades.mostrar_una_vez()
@@ -55,69 +52,106 @@ def main():
         st.error("No se pudo conectar a la base de datos")
         st.stop()
 
-    ip = st.session_state.usuario
+    usuario = st.session_state.usuario
 
     # Registrar inicio de sesión (solo una vez)
     if "logged" not in st.session_state:
-        log_event(
-            conn,
-            st.session_state.session_id,
-            ip,
-            {"":""},
-            "NEW_SESSION",
-            None
-        )
+        log_event(conn, st.session_state.session_id, usuario, {"": ""}, "NEW_SESSION", None)
         st.session_state.logged = True
-    
-    catalogos = cargar_catalogos(conn)
-    opcion_seleccionada, contenedor_filtros = render_sidebar()
-    log_data = {
-        "expediente_editar": st.session_state.get("expediente_editar"),
-        "busqueda_principal": st.session_state.get("busqueda_principal"),
-        "busqueda_persona": st.session_state.get("busqueda_persona"),
-        "busqueda_autoridad": st.session_state.get("busqueda_autoridad"),
-        "messages": st.session_state.get("messages"),
-    }
-    if st.session_state.last_page != opcion_seleccionada:
-        log_event(
-            conn,
-            st.session_state.session_id,
-            ip,
-            log_data,
-            "NAVIGATION",
-            opcion_seleccionada.encode('ascii','ignore').decode()
-        )
-        st.session_state.last_page = opcion_seleccionada
 
-    # Guardar la opción en session_state
-    st.session_state.opcion_actual = opcion_seleccionada
-    
-    # Enrutamiento de páginas
-    if opcion_seleccionada == "🏠 Inicio":
-        home.render()
-    elif opcion_seleccionada == "🔍 Buscar":
+    catalogos = cargar_catalogos(conn)
+
+    # ── Páginas ────────────────────────────────────────────
+    def pg_inicio():
+        home.render(conn)
+
+    def pg_buscar():
         buscar.render(conn, catalogos)
-    elif opcion_seleccionada == "➕ Nueva Queja":
-        if st.session_state.get('modo_edicion') and st.session_state.get('expediente_editar'):
-            editar.render(conn, catalogos, modo_edicion=True, expediente_editar=st.session_state.expediente_editar)
+
+    def pg_nueva_queja():
+        s = st.session_state
+        # Al llegar por el menú se empieza una captura nueva; solo se edita
+        # cuando se llega desde el botón "Editar" de Buscar.
+        if not s.pop("_ir_editar", False) and s.get("recien_llegado"):
+            if s.get("modo_edicion"):
+                # Venía de editar: no arrastrar autoridades/personas de ese expediente
+                for k in [k for k in s.keys() if k.startswith(("autoridades_", "personas_"))]:
+                    del s[k]
+            s.modo_edicion = False
+            s.expediente_editar = ""
+        if s.get('modo_edicion') and s.get('expediente_editar'):
+            editar.render(conn, catalogos, modo_edicion=True, expediente_editar=s.expediente_editar)
         else:
             editar.render(conn, catalogos, modo_edicion=False)
-    elif (opcion_seleccionada == "➕ Nueva Recomendación"):
+
+    def pg_nueva_r():
         nueva_R.render(conn, catalogos)
-    elif opcion_seleccionada == "➕ Nueva No Recomendación":
+
+    def pg_nueva_nr():
         nueva_NR.render(conn, catalogos)
-    elif opcion_seleccionada == "🔄 Modificar Estatus":
+
+    def pg_estatus():
         status.render(conn, catalogos)
-    elif opcion_seleccionada == "📄 Reportes":
+
+    def pg_reportes():
         reports.render(conn, catalogos)
-    elif opcion_seleccionada == "📊 DashBoard":
+
+    def pg_dashboard():
         dashboard.render(conn, contenedor_filtros)
-    
+
+    paginas = {
+        "": [
+            st.Page(pg_inicio, title="Inicio", icon=":material/home:", url_path="inicio", default=True),
+            st.Page(pg_buscar, title="Buscar", icon=":material/search:", url_path="buscar"),
+        ],
+        "Captura": [
+            st.Page(pg_nueva_queja, title="Nueva Queja", icon=":material/note_add:", url_path="nueva-queja"),
+        ],
+        "Estadística": [
+            st.Page(pg_reportes, title="Reportes", icon=":material/summarize:", url_path="reportes"),
+            st.Page(pg_dashboard, title="Dashboard", icon=":material/dashboard:", url_path="dashboard"),
+        ],
+    }
+    if es_sg():
+        paginas["Captura"] += [
+            st.Page(pg_nueva_r, title="Nueva Recomendación", icon=":material/gavel:", url_path="nueva-recomendacion"),
+            st.Page(pg_nueva_nr, title="Nueva No Recomendación", icon=":material/do_not_disturb_on:", url_path="nueva-no-recomendacion"),
+            st.Page(pg_estatus, title="Modificar Estatus", icon=":material/sync:", url_path="estatus"),
+        ]
+    # Para que otras pantallas puedan saltar a una página (st.switch_page)
+    st.session_state["_paginas"] = {p.url_path: p for grupo in paginas.values() for p in grupo}
+
+    st.logo(
+        "img/logo_horizontal.png",
+        icon_image="img/loguito.png",    # versión chica cuando el sidebar se colapsa
+        link="https://unied-prodheg.vercel.app/",
+        size="large",
+    )
+    contenedor_filtros = render_sidebar()
+    pg = st.navigation(paginas)
+    st.session_state.opcion_actual = pg.title
+
+    # Log de navegación (antes de pg.run: las páginas pueden hacer st.rerun)
+    st.session_state.recien_llegado = st.session_state.last_page != pg.title
+    if st.session_state.recien_llegado:
+        log_data = {
+            "expediente_editar": st.session_state.get("expediente_editar"),
+            "busqueda_principal": st.session_state.get("busqueda_principal"),
+            "busqueda_persona": st.session_state.get("busqueda_persona"),
+            "busqueda_autoridad": st.session_state.get("busqueda_autoridad"),
+            "messages": st.session_state.get("messages"),
+        }
+        log_event(conn, st.session_state.session_id, usuario, log_data, "NAVIGATION",
+                  pg.title.encode('ascii', 'ignore').decode())
+        st.session_state.last_page = pg.title
+
+    pg.run()
+
     # Footer
     render_footer()
 
-    with st.container(key ='chat-flotante'):
-        with st.popover("💬 Asistente Suny",type='primary'):
+    with st.container(key='chat-flotante'):
+        with st.popover(":material/chat: Asistente Suny", type='primary'):
             suny.chat_asistente()
 
 def render_footer():

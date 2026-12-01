@@ -4,7 +4,7 @@ from datetime import datetime
 
 # Formato de expediente: 4 dígitos / año (4 dígitos), con zona opcional A-E. Ej: 0123/2026 o 0123/2026-A
 PATRON_EXPEDIENTE = re.compile(r'^\d{4}/\d{4}(-[A-E])?$')
-from database import cargar_catalogos, cargar_datos_queja, cargar_autoridades
+from database import cargar_catalogos, cargar_datos_queja, cargar_autoridades, log_event
 from components import sugeridor
 from sqlalchemy import text
 
@@ -659,6 +659,9 @@ def render(engine, catalogos, modo_edicion, expediente_editar=""):
                                         'telefono': per['telefono'] if per['telefono'] else None,
                                     })
                             
+                            # Bitácora para el monitoreo de capturas (Secretaría General)
+                            log_event(engine, st.session_state.get('session_id'), st.session_state.get('usuario'),
+                                      {'subprocu': subprocu}, 'EDICION_QUEJA' if modo_edicion else 'CAPTURA_QUEJA', expediente)
                             st.success(f"✅ Expediente {expediente} {'actualizado' if modo_edicion else 'guardado'} exitosamente!")
                             st.balloons()
                             # Limpiar cache de catálogos

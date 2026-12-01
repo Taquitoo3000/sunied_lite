@@ -4,16 +4,30 @@ Para anunciar una nueva actualización basta con editar FECHA y _contenido().
 """
 import streamlit as st
 
-FECHA = "Noviembre 2026"
+FECHA = "Diciembre 2026"
 
 
-@st.dialog("🆕 Novedades en SUNIED Lite", width="large")
+@st.dialog("🆕 Novedades en SUNIED Lite v2.0", width="large")
 def _ventana():
     st.caption(f"Actualización · {FECHA}")
     st.markdown("""
-### 💡 Sugerencia automática de hechos violatorios
+### 🎨 Nueva apariencia
+El menú ahora está a la izquierda, agrupado en **Captura** y **Estadística**.
+También puede **cerrar sesión** desde la barra lateral.
 
-Al registrar una **➕ Nueva Queja**, el sistema ahora **sugiere los hechos violatorios**
+### 🚨 Pendientes por prioridad en el Inicio
+Al entrar verá los **expedientes en trámite de su Subprocuraduría** ordenados por su
+**índice de prioridad** (🔴 Urgente, 🟠 Alta, 🟡 Media, 🟢 Baja), cuántos días llevan abiertos y
+sus hechos y autoridades. Puede elegir qué niveles mostrar y descargar la lista.
+
+### 🔢 Formato del número de expediente
+Al capturar una queja nueva el número debe ser `0123/2026`, o con zona `0123/2026-A`.
+
+### 📊 Dashboard
+El dashboard General abre directo, con su Subprocuraduría seleccionada.
+
+### 💡 Sugerencia automática de hechos violatorios
+Al registrar una **Nueva Queja**, el sistema **sugiere los hechos violatorios**
 que podrían aplicar, a partir de lo que se redacte en el **Resumen de los Hechos**.
 
 **¿Cómo funciona?**

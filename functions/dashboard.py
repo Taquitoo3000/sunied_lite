@@ -1,65 +1,56 @@
 import streamlit as st
-from functions.dashboards import general, prioridad
+from components.usuarios import es_sg
+from functions.dashboards import general, monitoreo
 
 MODOS = {
     "general": {
-        "icono": "🌐",
+        "icono": ":material/public:",
         "titulo": "General",
-        "descripcion": "Estadísticas generales dinámicas e interactivas de los expedientes de queja. "
-                    "Rankings de autoridades y geolocalizaciones.",
+        "descripcion": "Estadísticas generales de los expedientes de queja. "
+                       "Rankings de autoridades y geolocalizaciones.",
     },
-    "indice_prioridad": {
-        "icono": "🚨",
-        "titulo": "Índice de Prioridad",
-        "descripcion": "Triage de casos activos según grupo vulnerable, hecho violatorio (INEGI), "
-                    "tipo de violencia, autoridad señalada y lugar de procedencia.",
+    "monitoreo": {
+        "icono": ":material/monitoring:",
+        "titulo": "Monitoreo de capturas",
+        "descripcion": "Actividad y calidad de captura de cada Subprocuraduría.",
     },
 }
 
 
-def render(conn,contenedor_filtros):
-    if "modo_dash" not in st.session_state:
-        st.session_state.modo_dash = None
+def render(conn, contenedor_filtros):
+    # Las Subprocuradurías solo tienen el General; Secretaría General también tiene Monitoreo.
+    modos = MODOS if es_sg() else {"general": MODOS["general"]}
 
-    # ------------------------------------------------------------
-    # PASO 1: elegir el modo con tarjetas grandes (si no hay uno elegido)
-    # ------------------------------------------------------------
-    if st.session_state.modo_dash is None:
-        st.header("📊 Dashboards")
-        cols = st.columns(3)
-        for col, (clave, info) in zip(cols, MODOS.items()):
-            with col:
-                with st.container(border=True, height='stretch', vertical_alignment='distribute'):
-                    st.markdown(f"### {info['icono']}")
-                    st.markdown(f"**{info['titulo']}**")
-                    st.caption(info["descripcion"])
-                    if st.button("Elegir", type="primary",key=f"elegir_dash_{clave}",width='stretch'):
-                        st.session_state.modo_dash = clave
-                        st.rerun()
-        return  # no mostrar nada más hasta que elijan un modo
+    s = st.session_state
+    if s.get("recien_llegado") or s.get("modo_dash") not in modos:
+        s.modo_dash = "general"
+        s.pop("modo_dash_sel", None)
 
-    # ------------------------------------------------------------
-    # PASO 2: mostrar solo la búsqueda elegida
-    # ------------------------------------------------------------
-    modo = st.session_state.modo_dash
-    info = MODOS[modo]
-
-    col_titulo, col_volver = st.columns([5, 1])
-    with col_titulo:
-        st.markdown(f"### {info['icono']} {info['titulo']}")
-        st.caption(info["descripcion"])
-    with col_volver:
-        st.write("")
-        if st.button("↩️ Cambiar", width='stretch'):
-            st.session_state.modo_dash = None
-            # limpiar resultados anteriores
-            for k in ["resultado_busqueda", "texto_buscado"]:
-                st.session_state.pop(k, None)
+    c_tit, c_ref = st.columns([4, 1], vertical_alignment="center")
+    with c_tit:
+        if len(modos) > 1:
+            # Si se "deselecciona", vuelve a marcar el modo vigente
+            if s.get("modo_dash_sel") is None:
+                s.modo_dash_sel = s.modo_dash
+            elegido = st.segmented_control(
+                "Dashboard", list(modos), key="modo_dash_sel", label_visibility="collapsed",
+                format_func=lambda k: f"{modos[k]['icono']} {modos[k]['titulo']}",
+            )
+            if elegido:
+                st.session_state.modo_dash = elegido
+        else:
+            st.markdown(f"### {modos['general']['icono']} Dashboard {modos['general']['titulo']}")
+    with c_ref:
+        if st.button("Actualizar", icon=":material/refresh:", width='stretch',
+                     help="Vuelve a leer los datos de la base (se guardan 5 minutos en memoria)."):
+            st.cache_data.clear()
             st.rerun()
 
+    modo = st.session_state.modo_dash or "general"
+    st.caption(modos[modo]["descripcion"])
     st.markdown("---")
 
     if modo == "general":
-        general.render(conn,contenedor_filtros)
-    elif modo == "indice_prioridad":
-        prioridad.render(conn,contenedor_filtros)
+        general.render(conn, contenedor_filtros)
+    elif modo == "monitoreo":
+        monitoreo.render(conn, contenedor_filtros)

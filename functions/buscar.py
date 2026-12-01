@@ -67,8 +67,8 @@ def render(conn, catalogos):
                         if btn:
                             st.session_state.modo_edicion = True
                             st.session_state.expediente_editar = expediente
-                            st.session_state.ir_a = "editar"
-                            
+                            st.session_state._ir_editar = True
+
                             # Limpiar listas previas para evitar arrastrar datos
                             if 'autoridades_lista' in st.session_state:
                                 del st.session_state.autoridades_lista
@@ -80,8 +80,8 @@ def render(conn, catalogos):
                                 del st.session_state['autoridades_cargadas_' + expediente]
                             if 'personas_cargadas_' + expediente in st.session_state:
                                 del st.session_state['personas_cargadas_' + expediente]
-                            
-                            st.rerun()
+
+                            st.switch_page(st.session_state["_paginas"]["nueva-queja"])
             else:
                 st.info("No se encontraron resultados")
 

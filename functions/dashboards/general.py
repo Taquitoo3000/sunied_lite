@@ -22,7 +22,11 @@ def render(conn,contenedor_filtros):
         )
 
         opciones_subprocu = ['Todas'] + sorted(df['SubProcu'].dropna().unique().tolist())
-        subprocu_sel = st.selectbox("Subprocuraduría", opciones_subprocu)
+        # Cada Subprocuraduría ve su zona por defecto (puede cambiarla)
+        from components.usuarios import zona_de
+        zona = zona_de(st.session_state.get('usuario'))
+        subprocu_sel = st.selectbox("Subprocuraduría", opciones_subprocu,
+                                    index=opciones_subprocu.index(zona) if zona in opciones_subprocu else 0)
  
     # ── FILTRADO ───────────────────────────────
     mask  = df['Año'].between(rango_anios[0], rango_anios[1])
@@ -80,7 +84,9 @@ def render(conn,contenedor_filtros):
     else:
         st.warning("No se encontraron ubicaciones con coordenadas en los datos filtrados.")
 
-def cargar_datos(conn):
+@st.cache_data(ttl=300, show_spinner=False)   # la base no se relee en cada clic de un filtro
+def cargar_datos(_conn):
+    conn = _conn
     quejas = pd.read_sql("SELECT * FROM Quejas", conn)
     expediente = pd.read_sql("SELECT * FROM Expediente", conn)
     

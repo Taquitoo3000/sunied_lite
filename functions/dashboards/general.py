@@ -331,6 +331,7 @@ def fig_mapa_calor(df_f, rango_anios):
  
  
 @st.cache_data(ttl=3600)
+@st.cache_data(ttl=86400, show_spinner=False)   # el contorno no cambia: se descarga una vez al día
 def obtener_geojson_guanajuato():
     url = "https://raw.githubusercontent.com/angelnmara/geojson/master/mexicoHigh.json"
     r   = requests.get(url, timeout=10)
@@ -379,18 +380,20 @@ def fig_mapa_geografico(df_f):
         lambda x: 'Guanajuato' if x in MUNICIPIOS_GTO else 'Otro Estado'
     )
  
-    gj_gto     = obtener_geojson_guanajuato()
-    lats_gto, lons_gto = extraer_lats_lons(gj_gto)
- 
     fig = go.Figure()
-    fig.add_trace(go.Scattermapbox(
-        lat=lats_gto, lon=lons_gto, mode='lines',
-        fill='toself', fillcolor='rgba(0,0,255,0.15)',
-        line=dict(color='blue', width=2),
-        name='Guanajuato', hoverinfo='skip'
-    ))
+    try:   # el contorno del estado es solo decorativo: si no se descarga, el mapa sigue
+        lats_gto, lons_gto = extraer_lats_lons(obtener_geojson_guanajuato())
+        fig.add_trace(go.Scattermap(
+            lat=lats_gto, lon=lons_gto, mode='lines',
+            fill='toself', fillcolor='rgba(0,0,255,0.15)',
+            line=dict(color='blue', width=2),
+            name='Guanajuato', hoverinfo='skip'
+        ))
+    except Exception as e:
+        print(f"No se pudo dibujar el contorno de Guanajuato: {e}")
  
-    scatter = px.scatter_mapbox(
+    # Plotly 6 retiró los mapas "mapbox"; ahora son Scattermap / scatter_map (MapLibre)
+    scatter = px.scatter_map(
         conteo, lat='lat', lon='lon',
         size='Expedientes', color='Tipo',
         hover_name='Lugar', hover_data={'Expedientes': True, 'Tipo': False},
@@ -401,8 +404,8 @@ def fig_mapa_geografico(df_f):
         fig.add_trace(trace)
  
     fig.update_layout(
-        mapbox_style="open-street-map",
-        mapbox=dict(center={"lat": 21.0, "lon": -101.0}, zoom=6),
+        map_style="open-street-map",
+        map=dict(center={"lat": 21.0, "lon": -101.0}, zoom=6),
         margin={"r": 0, "t": 40, "l": 0, "b": 0},
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         title='🗺️ Distribución Geográfica de Expedientes',

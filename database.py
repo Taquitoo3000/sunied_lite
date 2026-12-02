@@ -10,7 +10,16 @@ def get_connection_mysql():
         engine = create_engine(
             f"mysql+pymysql://{st.secrets['DB_USER']}:{st.secrets['DB_PASS']}"
             f"@{st.secrets['DB_SERVER']}:{st.secrets.get('DB_PORT', 3306)}"
-            f"/{st.secrets['DB_NAME']}?charset=utf8mb4"
+            f"/{st.secrets['DB_NAME']}?charset=utf8mb4",
+            # La red cierra conexiones inactivas ("MySQL server has gone away"):
+            pool_pre_ping=True,      # probar la conexión antes de usarla y reabrirla si murió
+            pool_recycle=280,        # no reutilizar conexiones de más de ~5 minutos
+            # Con varias Subprocuradurías a la vez no agotar el pool, y que una
+            # conexión colgada falle rápido en vez de bloquear a los demás
+            pool_size=10,
+            max_overflow=20,
+            pool_timeout=20,
+            connect_args={"connect_timeout": 10, "read_timeout": 120, "write_timeout": 120},
         )
         return engine
     except KeyError as e:
@@ -27,37 +36,46 @@ def cargar_catalogos(_engine):
     def leer(query, col):
         return pd.read_sql(query, _engine)[col].tolist()
  
-    try:
-        catalogos['municipios']                  = leer("SELECT DISTINCT Municipio FROM Quejas WHERE Municipio IS NOT NULL ORDER BY Municipio", 'Municipio')
-        catalogos['procedencia']                 = leer("SELECT DISTINCT LugarProcedencia FROM Quejas WHERE LugarProcedencia IS NOT NULL ORDER BY LugarProcedencia", 'LugarProcedencia')
-        catalogos['ciudadhechos']                = leer("SELECT DISTINCT CiudadDeLosHechos FROM Quejas WHERE CiudadDeLosHechos IS NOT NULL ORDER BY CiudadDeLosHechos", 'CiudadDeLosHechos')
-        catalogos['recepcion']                   = ['App móvil','Correo Postal','Email','Escrita','FAX','Oficiosa','Personal','SIPRODHEG','Telefónica','Unidad móvil','Videoconferencia','Visita','Whatsapp','Otro']
-        catalogos['hechos']                      = leer("SELECT DISTINCT Hecho FROM Quejas WHERE Hecho IS NOT NULL AND YEAR(FechaInicio)>2023 ORDER BY Hecho", 'Hecho')
-        catalogos['hechosNR']                    = leer("SELECT DISTINCT Hecho FROM NoRecomendaciones WHERE Hecho IS NOT NULL AND YEAR(Fecha_NR)>2024 ORDER BY Hecho", 'Hecho')
-        catalogos['hechosR']                     = leer("SELECT DISTINCT Causa FROM Recomendaciones WHERE Causa IS NOT NULL AND YEAR(FechaRecom)>2024 ORDER BY Causa", 'Causa')
-        catalogos['sub']                         = ['A (ZONA A)', 'B (ZONA B)', 'C (ZONA C)', 'D (ZONA D)', 'E (ZONA E)']
-        catalogos['dependencias']                = leer("SELECT DISTINCT Dependencia FROM Quejas WHERE Dependencia IS NOT NULL ORDER BY Dependencia", 'Dependencia')
-        catalogos['dependenciasNR']              = leer("SELECT DISTINCT Dependencia FROM NoRecomendaciones WHERE Dependencia IS NOT NULL AND YEAR(Fecha_NR)>2024 ORDER BY Dependencia", 'Dependencia')
-        catalogos['autoridadR']                  = leer("SELECT DISTINCT Autoridad FROM Recomendaciones WHERE Autoridad IS NOT NULL AND YEAR(FechaRecom)>2024 ORDER BY Autoridad", 'Autoridad')
-        catalogos['grupovulnerable']             = leer("SELECT DISTINCT Grupo FROM Catalogo_Interseccionalidad WHERE Grupo IS NOT NULL ORDER BY Grupo", 'Grupo')
-        catalogos['organismoemisor']             = leer("SELECT DISTINCT Organismo FROM Catalogo_Organismo_Emisor WHERE Organismo IS NOT NULL ORDER BY Organismo", 'Organismo')
-        catalogos['DireccionMunicipal']          = leer("SELECT DISTINCT DireccionMunicipal FROM Quejas WHERE DireccionMunicipal IS NOT NULL ORDER BY DireccionMunicipal", 'DireccionMunicipal')
-        catalogos['AliasDependencia']            = leer("SELECT DISTINCT AliasDependencia FROM Quejas WHERE AliasDependencia IS NOT NULL ORDER BY AliasDependencia", 'AliasDependencia')
-        catalogos['TipoDependencia']             = ['Autónomo', 'Poder del Estado']
-        catalogos['AliasDependenciaAuxiliar']    = ['Seguridad Penitenciaria', 'Personal Administrativo', 'Personal Operativo', 'Personal Sustancial']
-        catalogos['Escolaridad']                 = leer("SELECT DISTINCT Escolaridad FROM Quejosos_Ampliado WHERE Escolaridad IS NOT NULL ORDER BY Escolaridad", 'Escolaridad')
-        catalogos['Status']                      = leer("SELECT DISTINCT Conclusión FROM Expediente WHERE Conclusión IS NOT NULL ORDER BY Conclusión", 'Conclusión')
-        catalogos['Alias_Status']                = leer("SELECT DISTINCT Alias_Conclusión FROM Expediente WHERE Alias_Conclusión IS NOT NULL ORDER BY Alias_Conclusión", 'Alias_Conclusión')
-        catalogos['TipoViolencia']               = leer("SELECT DISTINCT `Tipo De Violencia` FROM Expediente WHERE `Tipo De Violencia` IS NOT NULL ORDER BY `Tipo De Violencia`", 'Tipo De Violencia')
-        catalogos['AmbitoViolencia']             = leer("SELECT DISTINCT AmbitoModalidadViolencia FROM Expediente WHERE AmbitoModalidadViolencia IS NOT NULL ORDER BY AmbitoModalidadViolencia", 'AmbitoModalidadViolencia')
+    # Si algo falla se lanza el error: st.cache_data no guarda excepciones
+    catalogos['municipios']                  = leer("SELECT DISTINCT Municipio FROM Quejas WHERE Municipio IS NOT NULL ORDER BY Municipio", 'Municipio')
+    catalogos['procedencia']                 = leer("SELECT DISTINCT LugarProcedencia FROM Quejas WHERE LugarProcedencia IS NOT NULL ORDER BY LugarProcedencia", 'LugarProcedencia')
+    catalogos['ciudadhechos']                = leer("SELECT DISTINCT CiudadDeLosHechos FROM Quejas WHERE CiudadDeLosHechos IS NOT NULL ORDER BY CiudadDeLosHechos", 'CiudadDeLosHechos')
+    catalogos['recepcion']                   = ['App móvil','Correo Postal','Email','Escrita','FAX','Oficiosa','Personal','SIPRODHEG','Telefónica','Unidad móvil','Videoconferencia','Visita','Whatsapp','Otro']
+    catalogos['hechos']                      = leer("SELECT DISTINCT Hecho FROM Quejas WHERE Hecho IS NOT NULL AND YEAR(FechaInicio)>2023 ORDER BY Hecho", 'Hecho')
+    catalogos['hechosNR']                    = leer("SELECT DISTINCT Hecho FROM NoRecomendaciones WHERE Hecho IS NOT NULL AND YEAR(Fecha_NR)>2024 ORDER BY Hecho", 'Hecho')
+    catalogos['hechosR']                     = leer("SELECT DISTINCT Causa FROM Recomendaciones WHERE Causa IS NOT NULL AND YEAR(FechaRecom)>2024 ORDER BY Causa", 'Causa')
+    catalogos['sub']                         = ['A (ZONA A)', 'B (ZONA B)', 'C (ZONA C)', 'D (ZONA D)', 'E (ZONA E)']
+    catalogos['dependencias']                = leer("SELECT DISTINCT Dependencia FROM Quejas WHERE Dependencia IS NOT NULL ORDER BY Dependencia", 'Dependencia')
+    catalogos['dependenciasNR']              = leer("SELECT DISTINCT Dependencia FROM NoRecomendaciones WHERE Dependencia IS NOT NULL AND YEAR(Fecha_NR)>2024 ORDER BY Dependencia", 'Dependencia')
+    catalogos['autoridadR']                  = leer("SELECT DISTINCT Autoridad FROM Recomendaciones WHERE Autoridad IS NOT NULL AND YEAR(FechaRecom)>2024 ORDER BY Autoridad", 'Autoridad')
+    catalogos['grupovulnerable']             = leer("SELECT DISTINCT Grupo FROM Catalogo_Interseccionalidad WHERE Grupo IS NOT NULL ORDER BY Grupo", 'Grupo')
+    catalogos['organismoemisor']             = leer("SELECT DISTINCT Organismo FROM Catalogo_Organismo_Emisor WHERE Organismo IS NOT NULL ORDER BY Organismo", 'Organismo')
+    catalogos['DireccionMunicipal']          = leer("SELECT DISTINCT DireccionMunicipal FROM Quejas WHERE DireccionMunicipal IS NOT NULL ORDER BY DireccionMunicipal", 'DireccionMunicipal')
+    catalogos['AliasDependencia']            = leer("SELECT DISTINCT AliasDependencia FROM Quejas WHERE AliasDependencia IS NOT NULL ORDER BY AliasDependencia", 'AliasDependencia')
+    catalogos['TipoDependencia']             = ['Autónomo', 'Poder del Estado']
+    catalogos['AliasDependenciaAuxiliar']    = ['Seguridad Penitenciaria', 'Personal Administrativo', 'Personal Operativo', 'Personal Sustancial']
+    catalogos['Escolaridad']                 = leer("SELECT DISTINCT Escolaridad FROM Quejosos_Ampliado WHERE Escolaridad IS NOT NULL ORDER BY Escolaridad", 'Escolaridad')
+    catalogos['Status']                      = leer("SELECT DISTINCT Conclusión FROM Expediente WHERE Conclusión IS NOT NULL ORDER BY Conclusión", 'Conclusión')
+    catalogos['Alias_Status']                = leer("SELECT DISTINCT Alias_Conclusión FROM Expediente WHERE Alias_Conclusión IS NOT NULL ORDER BY Alias_Conclusión", 'Alias_Conclusión')
+    catalogos['TipoViolencia']               = leer("SELECT DISTINCT `Tipo De Violencia` FROM Expediente WHERE `Tipo De Violencia` IS NOT NULL ORDER BY `Tipo De Violencia`", 'Tipo De Violencia')
+    catalogos['AmbitoViolencia']             = leer("SELECT DISTINCT AmbitoModalidadViolencia FROM Expediente WHERE AmbitoModalidadViolencia IS NOT NULL ORDER BY AmbitoModalidadViolencia", 'AmbitoModalidadViolencia')
  
-    except Exception as e:
-        st.error(f"Error cargando catálogos: {e}")
-        catalogos.setdefault('municipios', [])
-        catalogos.setdefault('hechos', [])
-        catalogos.setdefault('dependencias', [])
- 
+
     return catalogos
+
+
+def obtener_catalogos(engine):
+    """Catálogos para los formularios. Si la base no responde no se guarda nada
+    en caché (antes quedaban vacíos 10 minutos); se avisa y se ofrece reintentar."""
+    try:
+        return cargar_catalogos(engine)
+    except Exception as e:
+        print(f"Error cargando catálogos: {e}")
+        st.error("No se pudo conectar con la base de datos para cargar los catálogos. "
+                 "Espere unos segundos y presione **Reintentar**.", icon=":material/cloud_off:")
+        if st.button("Reintentar", icon=":material/refresh:", type="primary"):
+            st.rerun()
+        st.stop()
 
 def cargar_autoridades(_engine):
     autoridades = pd.read_sql("SELECT DISTINCT * FROM Catalogo_Autoridades", _engine)

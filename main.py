@@ -3,7 +3,7 @@ import uuid
 import streamlit as st
 from components import suny, novedades
 from components.usuarios import es_sg
-from database import cargar_catalogos, get_connection_mysql, log_event
+from database import obtener_catalogos, get_connection_mysql, log_event
 from components.sidebar import render_sidebar
 from functions import home, buscar, reports, status, nueva_NR, editar, nueva_R, dashboard
 from datetime import datetime
@@ -59,7 +59,7 @@ def main():
         log_event(conn, st.session_state.session_id, usuario, {"": ""}, "NEW_SESSION", None)
         st.session_state.logged = True
 
-    catalogos = cargar_catalogos(conn)
+    catalogos = obtener_catalogos(conn)
 
     # ── Páginas ────────────────────────────────────────────
     def pg_inicio():

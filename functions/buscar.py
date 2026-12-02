@@ -29,7 +29,8 @@ def render(conn, catalogos):
         if st.session_state.buscar_clicked or numero_buscar:
             with st.spinner("Buscando..."):
                 resultados = buscar_expedientes(conn, numero_buscar)
-                resultados = resultados.sort_values(['Expediente', 'FechaInicio'], ascending=[True, False])
+                if not resultados.empty:   # vacío también si la consulta falló (ya se mostró el error)
+                    resultados = resultados.sort_values(['Expediente', 'FechaInicio'], ascending=[True, False])
             if not resultados.empty:
                 st.success(f"📊 {len(resultados)} registros encontrados")
                 

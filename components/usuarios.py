@@ -26,3 +26,22 @@ def zona_de(usuario):
 
 def es_sg():
     return st.session_state.get("usuario") == SECRETARIA_GENERAL
+
+
+# ── Recursos (acceso remoto de Seguimiento) ──────────────────────────────
+# Cada usuario entra con su propia contraseña; la persona y el hash de la contraseña
+# van en los secrets (ver herramientas/hash_contrasena.py):
+#   [recursos_usuarios."Seguimiento 1"]
+#   persona = "..."          # nombre con que aparece en SUNIED v6 (asignaciones y avisos)
+#   contrasena = "pbkdf2_sha256$..."
+# Los proyectistas no entran desde Lite: trabajan en SUNIED v6.
+_RECURSOS_BASE = {"recursos.ver", "recursos.crear", "recursos.editar", "recursos.eliminar",
+                  "recursos.asignados", "recursos.ver_todos", "dashboard.recursos"}
+SEGUIMIENTO = {
+    "Seguimiento 1": _RECURSOS_BASE | {"recursos.asignar"},   # asigna proyectista
+    "Seguimiento 2": set(_RECURSOS_BASE),                      # captura
+}
+
+
+def es_seguimiento(usuario=None):
+    return (usuario or st.session_state.get("usuario")) in SEGUIMIENTO

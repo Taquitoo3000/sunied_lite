@@ -5,7 +5,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from components.usuarios import USUARIOS, SECRETARIA_GENERAL, ZONAS, zona_de, es_sg
+from components.contrasenas import verificar
+from components.usuarios import USUARIOS, SECRETARIA_GENERAL, SEGUIMIENTO, ZONAS, zona_de, es_sg
 from functions.dashboards.indice_prioridad import calcular_indice_prioridad, PESOS
 
 VERSION = "v2.0"
@@ -49,6 +50,23 @@ def _banner():
 # ─────────────────────────────────────────────
 # Ingreso
 # ─────────────────────────────────────────────
+def _ingresar_seguimiento(user, contrasena):
+    """Usuarios de Recursos: contraseña propia (hash en secrets) y su persona en SUNIED v6."""
+    datos = st.secrets.get("recursos_usuarios", {}).get(user)
+    if not datos or not datos.get("contrasena") or not datos.get("persona"):
+        st.error("Este usuario aún no está configurado. Avisa a la Unidad de Estadística.")
+        return
+    if not verificar(contrasena or "", datos["contrasena"]):
+        st.error("Contraseña incorrecta")
+        return
+    s = st.session_state
+    s.autenticado = True
+    s.usuario = user
+    s.persona = str(datos["persona"]).strip()
+    s.permisos = set(SEGUIMIENTO[user])
+    st.rerun()
+
+
 def render_login():
     """Pantalla de ingreso. Detiene la app hasta que el usuario entra."""
     _, col, _ = st.columns([1, 2, 1])
@@ -57,14 +75,16 @@ def render_login():
         st.write("")
         with st.container(border=True):
             st.markdown("##### Iniciar sesión")
-            user = st.selectbox("**Usuario:**", options=USUARIOS, index=None,
+            user = st.selectbox("**Usuario:**", options=USUARIOS + list(SEGUIMIENTO), index=None,
                                 placeholder="Selecciona tu área", key='sel_miembro')
             sg_pass = None
-            if user == SECRETARIA_GENERAL:
+            if user == SECRETARIA_GENERAL or user in SEGUIMIENTO:
                 sg_pass = st.text_input("Contraseña", type="password")
             if st.button("Ingresar", width='stretch', disabled=(user is None), type='primary',
                          icon=":material/login:"):
-                if user == SECRETARIA_GENERAL and sg_pass != st.secrets['SG_PASS']:
+                if user in SEGUIMIENTO:
+                    _ingresar_seguimiento(user, sg_pass)
+                elif user == SECRETARIA_GENERAL and sg_pass != st.secrets['SG_PASS']:
                     st.error("Contraseña incorrecta")
                 else:
                     st.session_state.autenticado = True

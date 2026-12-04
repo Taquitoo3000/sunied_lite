@@ -2,7 +2,9 @@
 import uuid
 import streamlit as st
 from components import suny, novedades
-from components.usuarios import es_sg
+from components.usuarios import es_sg, es_seguimiento
+import modulo_recursos
+from modulo_recursos import vista as rc_vista, dashboard as rc_dashboard
 from database import obtener_catalogos, get_connection_mysql, log_event
 from components.sidebar import render_sidebar
 from functions import home, buscar, reports, status, nueva_NR, editar, nueva_R, dashboard
@@ -58,6 +60,10 @@ def main():
     if "logged" not in st.session_state:
         log_event(conn, st.session_state.session_id, usuario, {"": ""}, "NEW_SESSION", None)
         st.session_state.logged = True
+
+    if es_seguimiento():
+        _app_recursos(conn, usuario)
+        return
 
     catalogos = obtener_catalogos(conn)
 
@@ -153,6 +159,43 @@ def main():
     with st.container(key='chat-flotante'):
         with st.popover(":material/chat: Asistente Suny", type='primary'):
             suny.chat_asistente()
+
+def _app_recursos(conn, usuario):
+    """Seguimiento 1 y 2: solo Recursos (datos en MySQL, mismo módulo que SUNIED v6)."""
+    s = st.session_state
+    modulo_recursos.configurar(
+        motor=get_connection_mysql,
+        registrar=lambda mensaje: log_event(conn, s.session_id, usuario, {"accion": mensaje},
+                                            "RECURSOS", mensaje[:250]),
+        usuario=lambda: s.get("persona"),
+        avisos_en_menu=True,                 # en Lite no hay Inicio
+    )
+
+    def pg_recursos():
+        rc_vista.al_entrar(s.recien_llegado)
+        rc_vista.render(conn)
+
+    def pg_dashboard_recursos():
+        rc_dashboard.render(conn, contenedor_filtros)
+
+    paginas = {"Recursos": [
+        st.Page(pg_recursos, title="Recursos", icon=":material/description:", url_path="recursos", default=True),
+        st.Page(pg_dashboard_recursos, title="Dashboard de recursos", icon=":material/dashboard:",
+                url_path="dashboard-recursos"),
+    ]}
+    s["_paginas"] = {p.url_path: p for grupo in paginas.values() for p in grupo}
+    st.logo("img/logo_horizontal.png", icon_image="img/loguito.png",
+            link="https://unied-prodheg.vercel.app/", size="large")
+    contenedor_filtros = render_sidebar()
+    pg = st.navigation(paginas)
+    s.opcion_actual = pg.title
+    s.recien_llegado = s.last_page != pg.title
+    if s.recien_llegado:
+        log_event(conn, s.session_id, usuario, {}, "NAVIGATION", pg.title)
+        s.last_page = pg.title
+    pg.run()
+    render_footer()
+
 
 def render_footer():
     st.markdown("""

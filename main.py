@@ -46,7 +46,7 @@ def main():
         home.render_login()   # detiene la app hasta que se ingresa
 
     # Aviso de actualización (una vez por sesión, justo después de iniciar sesión)
-    novedades.mostrar_una_vez()
+    #novedades.mostrar_una_vez()
 
     # Conexión a BD
     conn = get_connection_mysql()
